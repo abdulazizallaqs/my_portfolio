@@ -70,8 +70,8 @@ export const ui = {
       ],
       setupTitle: "The assistant isn't switched on yet",
       setupBody:
-        'Open .env.local in the project root, paste your key after GEMINI_API_KEY=, then restart the dev server.',
-      setupLink: 'Get a free API key →',
+        'Open .env.local in the project root, paste your key after ANTHROPIC_API_KEY=, then restart the dev server.',
+      setupLink: 'Get an API key →',
       errorGeneric: 'Sorry, something went wrong. You can reach Abdulaziz directly at',
       errorNetwork: "I couldn't reach the assistant service. You can reach Abdulaziz directly at",
     },
@@ -109,8 +109,8 @@ export const ui = {
         },
         {
           icon: '🧠',
-          title: 'AI engineering at Kafaat',
-          desc: 'Now engineering scalable backends and leading LLM integration — model APIs, RAG retrieval, and the deployment paths that keep intelligent features reliable in production.',
+          title: 'Web & AI engineering in the public sector',
+          desc: 'At the Royal Commission for Jubail and Yanbu I build web applications and the AI features inside them, and engineer and maintain security systems — work where reliability and security review are requirements, not extras.',
         },
       ],
       aiIntro:
@@ -310,7 +310,7 @@ export const ui = {
     experience: {
       badge: 'Professional Experience',
       heading: 'Engineering Journey',
-      lede: 'From an Honors degree, through enterprise engineering, to leading LLM integration',
+      lede: 'From an Honors degree, through enterprise engineering and LLM integration, to building web and AI systems in the public sector',
       achievements: 'Achievements',
       technologies: 'Technologies',
       keyAchievements: 'Key Achievements',
@@ -440,8 +440,8 @@ export const ui = {
       ],
       setupTitle: 'المساعد غير مُفعّل بعد',
       setupBody:
-        'افتح ملف ‎.env.local في جذر المشروع، وألصق مفتاحك بعد ‎GEMINI_API_KEY=‎، ثم أعد تشغيل الخادم.',
-      setupLink: 'احصل على مفتاح مجاني ←',
+        'افتح ملف ‎.env.local في جذر المشروع، وألصق مفتاحك بعد ‎ANTHROPIC_API_KEY=‎، ثم أعد تشغيل الخادم.',
+      setupLink: 'احصل على مفتاح API ←',
       errorGeneric: 'عذراً، حدث خطأ ما. يمكنك التواصل مع عبدالعزيز مباشرة على',
       errorNetwork: 'تعذّر الوصول إلى خدمة المساعد. يمكنك التواصل مع عبدالعزيز مباشرة على',
     },
@@ -479,8 +479,8 @@ export const ui = {
         },
         {
           icon: '🧠',
-          title: 'هندسة الذكاء الاصطناعي في كفاءات',
-          desc: 'أهندس اليوم واجهات خلفية قابلة للتوسّع وأقود دمج نماذج اللغة — واجهات النماذج، والاسترجاع، ومسارات النشر التي تُبقي الميزات الذكية موثوقة في الإنتاج.',
+          title: 'هندسة الويب والذكاء الاصطناعي في القطاع الحكومي',
+          desc: 'في الهيئة الملكية للجبيل وينبع أبني تطبيقات الويب والميزات الذكية داخلها، وأطوّر وأصون أنظمة أمنية — عمل تُعدّ فيه الموثوقية والمراجعة الأمنية متطلباً لا إضافة.',
         },
       ],
       aiIntro:
@@ -680,7 +680,7 @@ export const ui = {
     experience: {
       badge: 'الخبرة المهنية',
       heading: 'المسار الهندسي',
-      lede: 'من درجة بمرتبة الشرف، مروراً بالهندسة المؤسسية، إلى قيادة دمج نماذج اللغة',
+      lede: 'من درجة بمرتبة الشرف، مروراً بالهندسة المؤسسية وقيادة دمج نماذج اللغة، إلى بناء أنظمة الويب والذكاء الاصطناعي في القطاع الحكومي',
       achievements: 'إنجازات',
       technologies: 'تقنيات',
       keyAchievements: 'أبرز الإنجازات',

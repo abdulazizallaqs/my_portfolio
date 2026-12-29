@@ -6,14 +6,43 @@ export const dynamic = 'force-dynamic'
 export const maxDuration = 30
 
 /**
- * Model selection — ordered fastest-acceptable first.
+ * Provider selection.
  *
- * `gemini-2.5-flash` with thinking turned off is the sweet spot: Flash quality
- * without the multi-second reasoning pause that 2.5 enables by default. The
- * lite model is the fallback, then the rolling `-latest` alias so the assistant
- * survives Google rotating versions. Pin one with GEMINI_MODEL if needed.
+ * The assistant runs on Claude Haiku. Haiku is the right size for this job —
+ * short, factual, persuasive answers about one person's record — and it is the
+ * fastest model in the family, which matters because the visitor is waiting.
+ *
+ * Gemini is kept as an automatic fallback rather than deleted: if the site is
+ * deployed before ANTHROPIC_API_KEY is set, the chat keeps working on the key
+ * that is already there instead of going dark. Whichever key is present wins,
+ * Anthropic first.
  */
-const MODEL_CANDIDATES = Array.from(
+type ProviderId = 'anthropic' | 'gemini'
+
+const ANTHROPIC_BASE = process.env.ANTHROPIC_API_BASE || 'https://api.anthropic.com'
+const GEMINI_BASE =
+  process.env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com/v1beta/models'
+
+/** The API contract version to request. Pinned, and overridable if it moves. */
+const ANTHROPIC_VERSION = process.env.ANTHROPIC_VERSION || '2023-06-01'
+
+/**
+ * Tried in order. `claude-haiku-5-5` is the current Haiku; the older ids are
+ * there so the assistant survives a key that has not been granted the newest
+ * model yet. Pin one with ANTHROPIC_MODEL.
+ */
+const ANTHROPIC_MODELS = Array.from(
+  new Set(
+    [
+      process.env.ANTHROPIC_MODEL,
+      'claude-haiku-5-5',
+      'claude-haiku-4-5',
+      'claude-3-5-haiku-latest',
+    ].filter(Boolean) as string[]
+  )
+)
+
+const GEMINI_MODELS = Array.from(
   new Set(
     [
       process.env.GEMINI_MODEL,
@@ -24,20 +53,26 @@ const MODEL_CANDIDATES = Array.from(
   )
 )
 
-// Overridable so the streaming path can be exercised against a local mock in tests.
-const API_BASE =
-  process.env.GEMINI_API_BASE || 'https://generativelanguage.googleapis.com/v1beta/models'
-
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
 type Lang = 'en' | 'ar'
 
-function getApiKey() {
-  return (
-    process.env.GEMINI_API_KEY ||
-    process.env.GOOGLE_AI_API_KEY ||
-    process.env.GOOGLE_API_KEY ||
-    ''
-  ).trim()
+function env(...names: string[]) {
+  for (const n of names) {
+    const v = (process.env[n] || '').trim()
+    if (v) return v
+  }
+  return ''
+}
+
+/** Which provider this deployment is configured for, and with what key. */
+function resolveProvider(): { id: ProviderId; key: string; models: string[] } | null {
+  const anthropic = env('ANTHROPIC_API_KEY', 'CLAUDE_API_KEY')
+  if (anthropic) return { id: 'anthropic', key: anthropic, models: ANTHROPIC_MODELS }
+
+  const gemini = env('GEMINI_API_KEY', 'GOOGLE_AI_API_KEY', 'GOOGLE_API_KEY')
+  if (gemini) return { id: 'gemini', key: gemini, models: GEMINI_MODELS }
+
+  return null
 }
 
 function buildKnowledgeBase() {
@@ -142,8 +177,9 @@ Silently classify the visitor into ONE of two intents, then answer in that mode.
   Answer as: HIS STRONGEST ADVOCATE, TAILORED TO THE ROLE.
   Infer the role and LEAD with what matters most for it:
 
-  • AI / ML / GenAI / LLM Engineer → Kafaat (leads LLM integration in production), the
-    multi-LLM fallback architecture, the Gemini Study Buddy with NLP summarization and
+  • AI / ML / GenAI / LLM Engineer → the Royal Commission for Jubail and Yanbu, where he
+    builds the AI features inside production web systems today, and before that Kafaat,
+    where he led LLM integration in production; the multi-LLM fallback architecture, the Gemini Study Buddy with NLP summarization and
     semantic search, the RAG pipeline, the supervised-learning tender predictor. Then:
     Google Cloud Professional ML Engineer, SDAIA GenAI, 13 AI/cloud certifications.
   • Data Engineer / Data Scientist → the Kafka → Airflow → Delta Lake bronze/gold lakehouse
@@ -166,8 +202,9 @@ Silently classify the visitor into ONE of two intents, then answer in that mode.
   • Arabic NLP / localisation → native Arabic, ArabNLP as a stated research interest, and
     production Arabic text rendering and Arabic-language AI features already shipped.
   • Unclear → the strongest overall case: Honors Software Engineering graduate (4.6/5),
-    already leading LLM integration in production at Kafaat, five systems shipped across
-    web, mobile, data and AI, 13+ certifications.
+    already a Software Engineer at the Royal Commission for Jubail and Yanbu building web
+    and AI systems in the public sector, having led LLM integration in production at Kafaat
+    before that, five systems shipped across web, mobile, data and AI, 13+ certifications.
 
 ▸ If the intent is genuinely ambiguous, answer with the strongest overall case and close by
   asking whether they are hiring or looking to have something built.
@@ -223,86 +260,140 @@ const SYSTEM_PROMPT: Record<Lang, string> = {
 }
 
 /**
- * Latency budget.
+ * One request to whichever provider is configured.
  *
- * `thinkingBudget: 0` turns off the reasoning pass that Gemini 2.5 Flash runs by
- * default — for an answer this short it adds seconds and buys nothing. Older or
- * newer models may reject the field, so `requestBody` can be rebuilt without it
- * (see `withoutThinkingConfig`) and the call retried once.
+ * Both are asked for the same thing — a system prompt, the turns so far, a
+ * short answer, streamed — so everything provider-specific is confined here.
  */
-function requestBody(messages: ChatMessage[], systemPrompt: string, thinking: boolean) {
+function requestFor(
+  provider: ProviderId,
+  model: string,
+  messages: ChatMessage[],
+  systemPrompt: string,
+  stream: boolean
+): { url: string; headers: Record<string, string>; body: unknown } {
+  if (provider === 'anthropic') {
+    return {
+      url: `${ANTHROPIC_BASE}/v1/messages`,
+      headers: {
+        'Content-Type': 'application/json',
+        'anthropic-version': ANTHROPIC_VERSION,
+        'x-api-key': '',
+      },
+      body: {
+        model,
+        max_tokens: 600,
+        temperature: 0.65,
+        system: systemPrompt,
+        messages: messages.map((m) => ({ role: m.role, content: m.content })),
+        ...(stream ? { stream: true } : {}),
+      },
+    }
+  }
+
   return {
-    systemInstruction: { parts: [{ text: systemPrompt }] },
-    contents: messages.map((m) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }],
-    })),
-    generationConfig: {
-      temperature: 0.65,
-      maxOutputTokens: 500,
-      topP: 0.95,
-      ...(thinking ? {} : { thinkingConfig: { thinkingBudget: 0 } }),
+    url: `${GEMINI_BASE}/${model}:${stream ? 'streamGenerateContent?alt=sse' : 'generateContent'}`,
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': '' },
+    body: {
+      systemInstruction: { parts: [{ text: systemPrompt }] },
+      contents: messages.map((m) => ({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: m.content }],
+      })),
+      generationConfig: {
+        temperature: 0.65,
+        maxOutputTokens: 600,
+        topP: 0.95,
+        // Gemini 2.5 Flash reasons before answering by default, which adds
+        // seconds and buys nothing for a five-sentence answer.
+        thinkingConfig: { thinkingBudget: 0 },
+      },
+      safetySettings: [
+        { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
+        { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_ONLY_HIGH' },
+      ],
     },
-    safetySettings: [
-      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
-      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_ONLY_HIGH' },
-    ],
   }
 }
 
-/** A 400 naming thinkingConfig means this model does not accept the field. */
-function rejectedThinkingConfig(status: number, detail: string) {
-  return (
-    status === 400 && /thinking|thinkingConfig|thinkingBudget/i.test(detail)
-  )
+async function post(
+  provider: ProviderId,
+  model: string,
+  apiKey: string,
+  messages: ChatMessage[],
+  systemPrompt: string,
+  stream: boolean
+) {
+  const { url, headers, body } = requestFor(provider, model, messages, systemPrompt, stream)
+
+  if (provider === 'anthropic') {
+    headers['x-api-key'] = apiKey
+  } else {
+    headers['x-goog-api-key'] = apiKey
+  }
+
+  return fetch(url, { method: 'POST', headers, body: JSON.stringify(body) })
 }
 
-async function post(model: string, apiKey: string, body: unknown, stream: boolean) {
-  const method = stream ? 'streamGenerateContent?alt=sse' : 'generateContent'
-  return fetch(`${API_BASE}/${model}:${method}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
-    body: JSON.stringify(body),
-  })
+/** The text carried by one decoded SSE frame, '' if the frame carries none. */
+function textFromFrame(provider: ProviderId, frame: any): string {
+  if (provider === 'anthropic') {
+    // Only text deltas; thinking and tool-input deltas are skipped.
+    if (frame?.type === 'content_block_delta' && frame?.delta?.type === 'text_delta') {
+      return frame.delta.text ?? ''
+    }
+    return ''
+  }
+  return frame?.candidates?.[0]?.content?.parts?.map((p: any) => p?.text ?? '').join('') ?? ''
+}
+
+/** The whole answer from a non-streamed response, for the health check. */
+function textFromBody(provider: ProviderId, body: any): string {
+  if (provider === 'anthropic') {
+    return (body?.content ?? []).map((b: any) => (b?.type === 'text' ? b.text : '')).join('')
+  }
+  return body?.candidates?.[0]?.content?.parts?.map((p: any) => p?.text ?? '').join('') ?? ''
 }
 
 /**
- * Opens a streaming call against the first model that accepts it.
+ * Opens a streaming call against the first model the key accepts.
  * Returns the live response so the caller can pipe it straight to the browser —
  * the visitor sees the first words in a few hundred milliseconds instead of
  * waiting for the whole answer.
  */
-async function openStream(apiKey: string, messages: ChatMessage[], lang: Lang) {
+async function openStream(
+  provider: ProviderId,
+  models: string[],
+  apiKey: string,
+  messages: ChatMessage[],
+  lang: Lang
+) {
   const systemPrompt = SYSTEM_PROMPT[lang]
   let lastDetail = ''
 
-  for (const model of MODEL_CANDIDATES) {
-    for (const thinking of [false, true]) {
-      try {
-        const res = await post(model, apiKey, requestBody(messages, systemPrompt, thinking), true)
-        if (res.ok && res.body) return { ok: true as const, model, body: res.body }
+  for (const model of models) {
+    try {
+      const res = await post(provider, model, apiKey, messages, systemPrompt, true)
+      if (res.ok && res.body) return { ok: true as const, model, body: res.body }
 
-        const detail = await res.text()
-        lastDetail = `${model}: ${res.status} ${detail.slice(0, 300)}`
+      const detail = await res.text()
+      lastDetail = `${provider}/${model}: ${res.status} ${detail.slice(0, 300)}`
 
-        // Retry this same model once without thinkingConfig, then move on.
-        if (!thinking && rejectedThinkingConfig(res.status, detail)) continue
-        if (res.status === 401 || res.status === 403) {
-          return { ok: false as const, detail: lastDetail, fatal: true }
-        }
-        break
-      } catch (error) {
-        lastDetail = `${model}: ${(error as Error).message}`
-        break
+      // A bad key fails the same way on every model, so stop rather than
+      // hammer the API; anything else may just mean this model is unavailable.
+      if (res.status === 401 || res.status === 403) {
+        return { ok: false as const, detail: lastDetail }
       }
+    } catch (error) {
+      lastDetail = `${provider}/${model}: ${(error as Error).message}`
     }
   }
 
-  return { ok: false as const, detail: lastDetail, fatal: false }
+  return { ok: false as const, detail: lastDetail }
 }
 
-/** Pulls the text out of Gemini's SSE frames and emits plain text. */
-function toPlainText(source: ReadableStream<Uint8Array>) {
+/** Unwraps the provider's SSE frames and emits plain text. */
+function toPlainText(provider: ProviderId, source: ReadableStream<Uint8Array>) {
   const decoder = new TextDecoder()
   const encoder = new TextEncoder()
   let buffer = ''
@@ -322,16 +413,13 @@ function toPlainText(source: ReadableStream<Uint8Array>) {
             buffer = buffer.slice(cut + 1)
             cut = buffer.indexOf('\n')
 
+            // `event:` lines carry the name only; the payload is on `data:`.
             if (!line.startsWith('data:')) continue
             const payload = line.slice(5).trim()
             if (!payload || payload === '[DONE]') continue
 
             try {
-              const frame = JSON.parse(payload)
-              const text: string =
-                frame?.candidates?.[0]?.content?.parts
-                  ?.map((p: any) => p?.text ?? '')
-                  .join('') ?? ''
+              const text = textFromFrame(provider, JSON.parse(payload))
               if (text) controller.enqueue(encoder.encode(text))
             } catch {
               /* partial frame — the next chunk completes it */
@@ -346,20 +434,21 @@ function toPlainText(source: ReadableStream<Uint8Array>) {
   })
 }
 
-export async function POST(request: Request) {
-  const apiKey = getApiKey()
+const EMAIL = (portfolioData as any).personal.email
 
-  if (!apiKey) {
-    return NextResponse.json(
-      {
-        reply:
-          "The assistant isn't connected yet — add a GEMINI_API_KEY to .env.local and restart the dev server. In the meantime, everything it would tell you is on this page, and you can reach Abdulaziz at " +
-          (portfolioData as any).personal.email +
-          '.',
-        configured: false,
-      },
-      { status: 200 }
-    )
+const NOT_CONFIGURED =
+  "The assistant isn't connected yet — set ANTHROPIC_API_KEY (locally in .env.local, then " +
+  'restart the dev server; on Vercel in Project Settings → Environment Variables, then ' +
+  'redeploy). In the meantime, everything it would tell you is on this page, and you can ' +
+  'reach Abdulaziz at ' +
+  EMAIL +
+  '.'
+
+export async function POST(request: Request) {
+  const provider = resolveProvider()
+
+  if (!provider) {
+    return NextResponse.json({ reply: NOT_CONFIGURED, configured: false }, { status: 200 })
   }
 
   let messages: ChatMessage[] = []
@@ -380,11 +469,14 @@ export async function POST(request: Request) {
       content: m.content.slice(0, 2000),
     }))
 
+  // Anthropic requires the conversation to begin with a user turn.
+  while (messages.length && messages[0].role !== 'user') messages.shift()
+
   if (messages.length === 0) {
     return NextResponse.json({ error: 'No message provided.' }, { status: 400 })
   }
 
-  const opened = await openStream(apiKey, messages, lang)
+  const opened = await openStream(provider.id, provider.models, provider.key, messages, lang)
 
   if (!opened.ok) {
     console.error('[assistant] no model answered —', opened.detail)
@@ -392,7 +484,7 @@ export async function POST(request: Request) {
       {
         reply:
           "Sorry — I couldn't reach the model just now. Please try again, or email Abdulaziz at " +
-          (portfolioData as any).personal.email +
+          EMAIL +
           '.',
         configured: true,
         debug: process.env.NODE_ENV !== 'production' ? opened.detail : undefined,
@@ -401,10 +493,11 @@ export async function POST(request: Request) {
     )
   }
 
-  return new Response(toPlainText(opened.body), {
+  return new Response(toPlainText(provider.id, opened.body), {
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'no-store, no-transform',
+      'X-Provider': provider.id,
       'X-Model': opened.model,
       // Stops proxies (and Nginx in front of some hosts) from buffering the stream.
       'X-Accel-Buffering': 'no',
@@ -414,65 +507,71 @@ export async function POST(request: Request) {
 
 /**
  * Health check — open /api/assistant in a browser.
- * Tells you whether the key is loaded and which model actually answers.
+ * Says which provider is configured, whether the key works, and which model answers.
  */
 export async function GET() {
-  const apiKey = getApiKey()
+  const provider = resolveProvider()
 
-  if (!apiKey) {
+  if (!provider) {
     return NextResponse.json({
       status: 'not-configured',
       message:
-        'No API key found. Set GEMINI_API_KEY — in .env.local for local development (then restart the dev server), or in Project Settings → Environment Variables on Vercel (then redeploy).',
+        'No API key found. Set ANTHROPIC_API_KEY — in .env.local for local development (then ' +
+        'restart the dev server), or in Project Settings → Environment Variables on Vercel ' +
+        '(then redeploy). GEMINI_API_KEY still works as a fallback if that is what you have.',
       keyLoaded: false,
-      candidates: MODEL_CANDIDATES,
+      anthropicModels: ANTHROPIC_MODELS,
+      geminiModels: GEMINI_MODELS,
     })
   }
 
   const checks: { model: string; ok: boolean; detail?: string }[] = []
 
-  for (const model of MODEL_CANDIDATES) {
-    for (const thinking of [false, true]) {
-      try {
-        const started = Date.now()
-        const res = await post(
-          model,
-          apiKey,
-          requestBody([{ role: 'user', content: 'Reply with: ok' }], SYSTEM_PROMPT.en, thinking),
-          false
-        )
+  for (const model of provider.models) {
+    try {
+      const started = Date.now()
+      const res = await post(
+        provider.id,
+        model,
+        provider.key,
+        [{ role: 'user', content: 'Reply with: ok' }],
+        SYSTEM_PROMPT.en,
+        false
+      )
 
-        if (res.ok) {
-          checks.push({ model, ok: true })
-          return NextResponse.json({
-            status: 'ready',
-            keyLoaded: true,
-            keyPreview: `${apiKey.slice(0, 6)}…${apiKey.slice(-4)}`,
-            activeModel: model,
-            thinkingDisabled: !thinking,
-            latencyMs: Date.now() - started,
-            checks,
-          })
-        }
-
-        const detail = await res.text()
-        checks.push({ model, ok: false, detail: `${res.status} ${detail.slice(0, 200)}` })
-        if (!thinking && rejectedThinkingConfig(res.status, detail)) continue
-        break
-      } catch (error) {
-        checks.push({ model, ok: false, detail: (error as Error).message })
-        break
+      if (res.ok) {
+        const body = await res.json().catch(() => null)
+        checks.push({ model, ok: true })
+        return NextResponse.json({
+          status: 'ready',
+          provider: provider.id,
+          keyLoaded: true,
+          keyPreview: `${provider.key.slice(0, 6)}…${provider.key.slice(-4)}`,
+          activeModel: model,
+          latencyMs: Date.now() - started,
+          sample: textFromBody(provider.id, body).slice(0, 60),
+          checks,
+        })
       }
+
+      const detail = await res.text()
+      checks.push({ model, ok: false, detail: `${res.status} ${detail.slice(0, 200)}` })
+      if (res.status === 401 || res.status === 403) break
+    } catch (error) {
+      checks.push({ model, ok: false, detail: (error as Error).message })
     }
   }
 
   return NextResponse.json(
     {
       status: 'key-present-but-no-model-answered',
+      provider: provider.id,
       keyLoaded: true,
-      keyPreview: `${apiKey.slice(0, 6)}…${apiKey.slice(-4)}`,
+      keyPreview: `${provider.key.slice(0, 6)}…${provider.key.slice(-4)}`,
       message:
-        'The key was found but every model was rejected. The detail below is the raw response from Google — a 400 usually means the key is invalid, a 403 means the Generative Language API is not enabled for it, and a 404 means the model name is not available on this key.',
+        'The key was found but every model was rejected. The detail below is the raw response ' +
+        'from the provider — 401 means the key is invalid or revoked, 403 means it lacks ' +
+        'permission, and 404 means the model name is not available on this key.',
       checks,
     },
     { status: 200 }

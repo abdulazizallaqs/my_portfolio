@@ -305,7 +305,7 @@ const AIAssistant = () => {
                     <p className="font-semibold text-sky-200 mb-1">{c.setupTitle}</p>
                     <p className="mb-2">{c.setupBody}</p>
                     <a
-                      href="https://aistudio.google.com/app/apikey"
+                      href="https://console.anthropic.com/settings/keys"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-cyan-300 hover:text-cyan-200 font-medium"

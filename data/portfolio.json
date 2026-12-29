@@ -14,7 +14,7 @@
     "nameArabic": "عبدالعزيز العقص"
   },
   "about": {
-    "description": "I'm a Software & AI Engineer building AI-driven solutions end to end. I graduated with Honors in Software Engineering from Mustaqbal University in 2025 (GPA 4.6/5), and I now engineer scalable backend architectures and lead LLM integration at Kafaat. My work spans the full path from data to product: integrating Large Language Models like Google Gemini and OpenAI, building Retrieval-Augmented Generation pipelines for semantic search, training supervised models for predictive analytics, and architecting the ASP.NET Core and Node.js services that put all of it in front of real users. Before Kafaat I completed a Software Engineering COOP at Clear Vision Co. in Riyadh, where I optimized CI/CD pipelines to cut deployment time by up to 20%, led architecture and technical solution design for enterprise projects, and mentored junior interns on clean-code practices. What I care about is reliability: an AI feature that only works when the model cooperates isn't finished — so I design multi-LLM fallbacks, deterministic defaults, and behaviour I can actually verify. I'm focused on advancing AI innovation within Saudi Arabia's tech ecosystem, with particular interest in Arabic NLP, data engineering, and MLOps.",
+    "description": "I'm a Software & AI Engineer building AI-driven solutions end to end. I graduated with Honors in Software Engineering from Mustaqbal University in 2025 (GPA 4.6/5), and I am now a Software Engineer at the Royal Commission for Jubail and Yanbu, where I build web applications and AI-driven features and engineer and maintain the security systems behind them. Before that I engineered scalable backend architectures and led LLM integration at Kafaat. My work spans the full path from data to product: integrating Large Language Models like Google Gemini and OpenAI, building Retrieval-Augmented Generation pipelines for semantic search, training supervised models for predictive analytics, and architecting the ASP.NET Core and Node.js services that put all of it in front of real users. Earlier I completed a Software Engineering COOP at Clear Vision Co. in Riyadh, where I optimized CI/CD pipelines to cut deployment time by up to 20%, led architecture and technical solution design for enterprise projects, and mentored junior interns on clean-code practices. What I care about is reliability: an AI feature that only works when the model cooperates isn't finished — so I design multi-LLM fallbacks, deterministic defaults, and behaviour I can actually verify. I'm focused on advancing AI innovation within Saudi Arabia's tech ecosystem, with particular interest in Arabic NLP, data engineering, and MLOps.",
     "keywords": [
       "Software Engineering",
       "AI Engineering",
@@ -175,9 +175,31 @@
   ],
   "experience": [
     {
+      "title": "Software Engineer — Web & AI Development",
+      "company": "Royal Commission for Jubail and Yanbu",
+      "duration": "Oct 2026 — Present",
+      "location": "Saudi Arabia",
+      "type": "Full-Time",
+      "description": "Building web applications and AI-driven features for a national industrial authority, and engineering and maintaining security systems that the organisation depends on.",
+      "achievements": [
+        "Develop web applications end to end for the authority, from the data model and APIs through to the interface.",
+        "Build and maintain security systems, and take ownership of keeping several existing ones running reliably in production.",
+        "Delivered a web platform for the organisation and integrated it with their in-house AI systems, so the two operate as one product rather than separate tools.",
+        "Work across both the web and AI sides of the stack, which keeps the integration between them in one pair of hands.",
+        "Operate inside a government-sector environment where security review and reliability are requirements, not afterthoughts."
+      ],
+      "technologies": [
+        "Web Development",
+        "AI Integration",
+        "Security Systems",
+        "APIs",
+        "System Maintenance"
+      ]
+    },
+    {
       "title": "Backend Developer & AI Integration Specialist",
       "company": "Kafaat",
-      "duration": "2026 — Present",
+      "duration": "2026",
       "location": "Saudi Arabia",
       "type": "Full-Time",
       "description": "Engineering scalable backend architectures and leading the integration of AI models and LLMs to drive intelligent product features.",

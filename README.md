@@ -98,22 +98,37 @@ The hero and profile card currently show your initials on a gradient. To use a r
 
 ### The AI Assistant
 
-The "Ask My AI Assistant" section is a chat backed by the Google Gemini API. The route at
+The "Ask My AI Assistant" section is a chat backed by **Claude Haiku**. The route at
 `app/api/assistant/route.ts` builds a system prompt from `data/portfolio.json`, so the
 assistant automatically stays in sync with the rest of the site — update the JSON and the
 assistant knows the new content.
 
+Haiku is the right size for this job: the answers are short, factual and persuasive, which
+needs speed and accuracy rather than depth, and Haiku is the fastest model in the family.
+
 **Setup:**
 
-1. Get a free API key at https://aistudio.google.com/app/apikey
+1. Get an API key at https://console.anthropic.com/settings/keys
 2. Create a `.env.local` file in the project root:
    ```
-   GEMINI_API_KEY=your_key_here
+   ANTHROPIC_API_KEY=your_key_here
    ```
 3. Restart the dev server.
 
 Without a key the chat still renders and replies with a short "not connected yet" message,
 so the site never looks broken.
+
+**Two providers, one route.** Whichever key is present wins, Anthropic first:
+
+| Key present | Provider used |
+|---|---|
+| `ANTHROPIC_API_KEY` | Claude Haiku |
+| `GEMINI_API_KEY` only | Google Gemini Flash |
+| neither | the "not connected yet" message |
+
+Gemini is kept as an automatic fallback rather than deleted. If the site is ever deployed
+before the Anthropic key is set in the host's environment, the chat keeps answering on the
+key that is already there instead of going dark in front of visitors.
 
 **Not working? Check it in one step.** With the dev server running, open:
 
@@ -121,39 +136,42 @@ so the site never looks broken.
 http://localhost:3000/api/assistant
 ```
 
-That health check tells you exactly what is wrong:
+That health check names the provider, the active model, the round-trip latency, and a
+sample of what the model actually said:
 
 | Response `status` | Meaning | Fix |
 |---|---|---|
-| `not-configured` | The key was never loaded | Put `GEMINI_API_KEY=...` in `.env.local` (project root, same folder as `package.json`) and **restart** the dev server |
-| `key-present-but-no-model-answered` | Key found, Google rejected it | `400` = key is invalid, `403` = the Generative Language API isn't enabled for that key, `404` = model unavailable on your key |
-| `ready` | Working — `activeModel` names the model in use | — |
+| `not-configured` | No key was loaded | Put `ANTHROPIC_API_KEY=...` in `.env.local` (project root, same folder as `package.json`) and **restart** the dev server |
+| `key-present-but-no-model-answered` | Key found, provider rejected it | `401` = key invalid or revoked, `403` = key lacks permission, `404` = that model is not available on the key |
+| `ready` | Working — `provider` and `activeModel` name what answered | — |
 
 Two things trip people up most often: the file must be named exactly `.env.local`
 (not `env.local` or `.env.local.txt`), and Next.js only reads it at startup — you have to
 stop the server with Ctrl+C and run `npm run dev` again.
 
-**Model:** defaults to `gemini-2.5-flash`. Google has retired `gemini-1.5-flash`, so it is
-no longer served by the API. To pin a different model, set `GEMINI_MODEL` in `.env.local`;
-the route falls through a list of candidates if the requested model is unavailable on your
-key, so the chat keeps working when Google rotates models.
+**Models.** The route tries `claude-haiku-5-5`, then `claude-haiku-4-5`, then
+`claude-3-5-haiku-latest`, so a key that has not been granted the newest model still works.
+Pin one with `ANTHROPIC_MODEL`. `ANTHROPIC_VERSION` overrides the `anthropic-version` header
+if the API contract moves.
 
-**Why it feels fast.** Three things, all in `app/api/assistant/route.ts`:
+**Why it feels fast.**
 
-1. **It streams.** The route calls `streamGenerateContent`, unwraps Google's SSE frames and
-   pipes plain text straight to the browser, which appends it to the bubble as it lands. The
-   first words show up in a couple of hundred milliseconds instead of after the whole answer
-   is generated.
-2. **Thinking is off.** Gemini 2.5 Flash runs a reasoning pass by default that adds seconds
-   and buys nothing for a five-sentence answer, so the route sends
-   `generationConfig.thinkingConfig.thinkingBudget = 0`. A model that rejects the field is
-   retried once without it, so this can never break the chat.
-3. **A tighter budget.** `maxOutputTokens` is 500 and only the last 10 turns are sent.
+1. **It streams.** The route asks for `stream: true`, unwraps the SSE frames
+   (`content_block_delta` → `delta.text` for Anthropic) and pipes plain text straight to the
+   browser, which appends it to the bubble as it lands. The first words show up in a couple
+   of hundred milliseconds instead of after the whole answer is generated. Thinking and
+   tool-input deltas are skipped, so reasoning text can never leak into the bubble.
+2. **A tight budget.** `max_tokens` is 600 and only the last 10 turns are sent.
+3. **On the Gemini path**, `thinkingConfig.thinkingBudget = 0` turns off the reasoning pass
+   that 2.5 Flash runs by default, which adds seconds and buys nothing here.
 
-Set `GEMINI_API_BASE` to point the route at a local mock instead of Google — that is how the
-streaming path is tested without spending a real key.
+**Testing without spending a key.** `ANTHROPIC_API_BASE` and `GEMINI_API_BASE` point the
+route at a local mock. `qa/mock-anthropic.js` replays a real SSE sequence — including a
+`thinking_delta` and a `ping` that must be ignored — and can be made to 401 or 404 on demand
+so the key-failure and model-fallback paths are exercised, not assumed.
 
-**Deploying to Vercel:** add `GEMINI_API_KEY` under Project Settings → Environment Variables.
+**Deploying to Vercel:** add `ANTHROPIC_API_KEY` under Project Settings → Environment
+Variables, then **redeploy** — environment variables are only picked up by a new deployment.
 
 ## SEO
 
