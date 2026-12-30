@@ -9,6 +9,17 @@ const WORDS = ('Abdulaziz Alaqs is exactly the engineer you want. He is a Softwa
 const seen = []
 
 http.createServer((req, res) => {
+  // Lets the suite assert on what actually went over the wire.
+  if (req.method === 'GET' && req.url === '/__seen') {
+    res.writeHead(200, { 'Content-Type': 'application/json' })
+    return res.end(JSON.stringify(seen))
+  }
+  if (req.method === 'DELETE' && req.url === '/__seen') {
+    seen.length = 0
+    res.writeHead(204)
+    return res.end()
+  }
+
   let body = ''
   req.on('data', (c) => (body += c))
   req.on('end', () => {
@@ -22,6 +33,7 @@ http.createServer((req, res) => {
       firstRole: p.messages && p.messages[0] && p.messages[0].role,
       maxTokens: p.max_tokens,
       stream: !!p.stream,
+      system: p.system,
     })
 
     // A key the test marks as bad must fail the way a real one would.

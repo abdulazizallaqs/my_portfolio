@@ -64,9 +64,13 @@ const NO_SMOOTH = 'html{scroll-behavior:auto !important}'
   // ================= 2. experience: the new role =================
   for (const [path, company, duration, bits] of [
     ['/', 'Royal Commission for Jubail and Yanbu', 'Oct 2026 — Present',
-      [/security systems/i, /integrat/i, /web application/i]],
+      [/security systems/i, /integrat/i, /web application/i,
+       /air-gapped/i, /self-hosted Git/i, /on-premise|on-premises/i,
+       /package mirror/i, /supply-chain|change-control/i]],
     ['/ar', 'الهيئة الملكية للجبيل وينبع', 'أكتوبر 2026',
-      [/أمنية/, /دمج/, /تطبيقات ويب/]],
+      [/أمنية/, /دمج/, /تطبيقات ويب/,
+       /معزولة عن الإنترنت/, /Git الداخلي/, /محلي/,
+       /مرايا حزم/, /سلسلة التوريد|ضبط التغيير/]],
   ]) {
     const p = await b.newPage({ viewport: { width: 1440, height: 950 } })
     await p.goto(BASE + path, { waitUntil: 'networkidle' })
@@ -106,6 +110,74 @@ const NO_SMOOTH = 'html{scroll-behavior:auto !important}'
     await p.close()
   }
 
+  // ================= 2b. the new skills render =================
+  for (const [path, needles] of [
+    ['/', ['Air-Gapped Development', 'Self-Hosted Git', 'On-Premise Deployment',
+           'Self-Hosted CI/CD', 'Internal Package Mirrors', 'Dependency Vetting',
+           'Offline Model Serving', 'Security Systems']],
+    ['/ar', ['التطوير على شبكات معزولة', 'Git مُستضاف داخلياً',
+             'النشر داخل البنية المحلية', 'CI/CD مُستضاف ذاتياً',
+             'مرايا حزم داخلية', 'فحص الاعتماديات', 'تشغيل النماذج دون اتصال']],
+  ]) {
+    const p = await b.newPage({ viewport: { width: 1440, height: 950 } })
+    await p.goto(BASE + path, { waitUntil: 'networkidle' })
+    await p.addStyleTag({ content: NO_SMOOTH })
+    await p.evaluate(() => document.querySelector('#skills').scrollIntoView())
+    await p.waitForTimeout(1200)
+    // The carousel shows one category at a time, so click through them all.
+    const tabs = await p.$$('#skills button')
+    const seen = new Set()
+    for (const t of tabs) {
+      await t.click().catch(() => {})
+      await p.waitForTimeout(450)
+      const txt = await p.$eval('#skills', (n) => n.innerText)
+      needles.forEach((x) => { if (txt.includes(x)) seen.add(x) })
+    }
+    const missing = needles.filter((x) => !seen.has(x))
+    ok(`${path}: the air-gapped skills are listed`, missing.length === 0, missing.join(' | '))
+
+    // Present in the DOM is not the same as on screen: an RTL carousel can slide
+    // the active panel clean out of its container and still "contain" the text.
+    // The carousel also auto-advances, so rather than racing it with clicks, watch
+    // it run and assert the invariant: whichever category is active is the one
+    // actually inside the panel.
+    const broken = new Set()
+    for (let i = 0; i < 18; i++) {
+      const shot = await p.evaluate(async () => {
+        const track = document.querySelector('#skills .flex.transition-transform')
+        // The slide itself is a 1s animation; mid-flight a panel is legitimately
+        // half out of frame. Only judge the carousel once it has come to rest.
+        const before = getComputedStyle(track).transform
+        await new Promise((r) => setTimeout(r, 220))
+        if (getComputedStyle(track).transform !== before) return null
+        const host = document.querySelector('#skills .overflow-hidden')
+        const panels = [...document.querySelectorAll('#skills .flex-shrink-0')]
+        const dots = [...document.querySelectorAll("#skills .justify-center.mt-10 > div")]
+        const activeDot = dots.findIndex((d) => d.className.includes('w-12'))
+        if (activeDot < 0) return null
+        const box = panels[activeDot].getBoundingClientRect()
+        const hostBox = host.getBoundingClientRect()
+        const overlap = Math.min(box.right, hostBox.right) - Math.max(box.left, hostBox.left)
+        return {
+          index: activeDot,
+          label: document.querySelectorAll('#skills button')[activeDot]?.textContent?.trim(),
+          shown: overlap > box.width * 0.8,
+        }
+      })
+      if (shot && !shot.shown) broken.add(shot.label || `#${shot.index}`)
+      await p.waitForTimeout(900)
+    }
+    ok(`${path}: the active skills category is always the visible one`,
+      broken.size === 0, [...broken].join(' | '))
+
+    if (path === '/ar') {
+      const txt = await p.$eval('#skills', (n) => n.innerText)
+      ok('/ar: skill labels are translated, not left in English',
+        /دمج نماذج اللغة/.test(txt) || /نمذجة البيانات/.test(txt) || /التطوير على شبكات معزولة/.test(txt))
+    }
+    await p.close()
+  }
+
   // ================= 3. the About copy follows =================
   {
     const p = await b.newPage({ viewport: { width: 1440, height: 950 } })
@@ -113,6 +185,7 @@ const NO_SMOOTH = 'html{scroll-behavior:auto !important}'
     const about = await p.$eval('#about', (n) => n.innerText)
     ok('About names the current employer', /Royal Commission/i.test(about))
     ok('About no longer says he is "now" at Kafaat', !/now[^.]{0,40}Kafaat/i.test(about))
+    ok('About mentions the air-gapped network', /air-gapped/i.test(about))
     await p.close()
   }
 
@@ -241,6 +314,40 @@ const NO_SMOOTH = 'html{scroll-behavior:auto !important}'
     ok(`${path}: full answer arrives`, final.includes('abdulazizallaqs@gmail.com'), `${final.length} chars`)
     ok(`${path}: no thinking text leaks into the bubble`, !/IGNORE-ME/.test(final))
     await p.close()
+  }
+
+  // ============ 7. what actually goes over the wire ============
+  // The Arabic reply once called the site a "محفظة" (a wallet for money).
+  // That is a prompt problem, so assert the instruction really reaches the model.
+  {
+    const MOCK = process.env.MOCK_BASE || 'http://127.0.0.1:4600'
+    await fetch(MOCK + '/__seen', { method: 'DELETE' }).catch(() => {})
+
+    for (const lang of ['ar', 'en']) {
+      await fetch(BASE + '/api/assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ messages: [{ role: 'user', content: 'من هو؟' }], lang }),
+      }).then((r) => r.text()).catch(() => '')
+    }
+
+    const seen = await fetch(MOCK + '/__seen').then((r) => r.json()).catch(() => [])
+    const ar = seen.find((x) => /ARABIC WORDING/.test(x.system || ''))
+    const en = seen.find((x) => !/ARABIC WORDING/.test(x.system || ''))
+
+    ok('the Arabic request carries the wording rules', !!ar)
+    ok('the rule forbids محفظة by name', /NEVER call this site a "محفظة"/.test(ar?.system || ''))
+    ok('it prescribes the right word instead', /موقعه الشخصي/.test(ar?.system || ''))
+    ok('the English request does not carry Arabic-only rules', !!en && seen.length === 2,
+      `${seen.length} requests`)
+    ok('the prompt teaches the air-gapped differentiator',
+      /AIR-GAPPED network/.test(ar?.system || '') && /isolated network/.test(ar?.system || ''))
+    ok('the prompt names the current employer first',
+      /Royal Commission for Jubail and Yanbu/.test(ar?.system || ''))
+    ok('the knowledge base carries the new achievements',
+      /self-hosted Git server/i.test(ar?.system || '') &&
+      /package mirrors/i.test(ar?.system || ''))
+    ok('the system prompt is sent as a plain string', typeof ar?.system === 'string')
   }
 
   await b.close()

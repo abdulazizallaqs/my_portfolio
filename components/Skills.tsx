@@ -1,13 +1,22 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { Brain, Code2, Server, Database, Layers, Wrench, type LucideIcon } from 'lucide-react'
+import {
+  Brain,
+  Code2,
+  Server,
+  Database,
+  Layers,
+  Wrench,
+  ShieldCheck,
+  type LucideIcon,
+} from 'lucide-react'
 import SectionBackground from './SectionBackground'
 import { useSite } from '@/lib/site-context'
 import { useScrollAnimation, animationVariants, getStaggerDelay } from '@/hooks/useScrollAnimation'
 
 const Skills = () => {
-  const { t } = useSite()
+  const { t, data, isRTL } = useSite()
   const { ref: headerRef, isVisible: headerVisible } = useScrollAnimation({ triggerOnce: true })
   const { ref: skillsRef, isVisible: skillsVisible } = useScrollAnimation({ triggerOnce: true })
   
@@ -20,81 +29,11 @@ const Skills = () => {
     setTimeout(() => setAutoSlide(true), 10000)
   }
 
-  const skillSets = [
-    // AI & Machine Learning
-    [
-      { name: 'LLM Integration', level: 92, color: '#22D3EE' },
-      { name: 'Google Gemini', level: 90, color: '#38BDF8' },
-      { name: 'RAG Pipelines', level: 85, color: '#60A5FA' },
-      { name: 'NLP', level: 86, color: '#2DD4BF' },
-      { name: 'Supervised Learning', level: 85, color: '#0EA5E9' },
-      { name: 'Pandas & NumPy', level: 87, color: '#3B82F6' },
-      { name: 'Model Evaluation', level: 83, color: '#06B6D4' },
-      { name: 'Computer Vision', level: 76, color: '#818CF8' },
-    ],
+  // The matrix lives in data/portfolio.json (and its Arabic mirror), not here,
+  // so adding a skill is a data edit and the two languages cannot drift apart.
+  const skillSets = data.skillMatrix
 
-    // Languages
-    [
-      { name: 'Python', level: 90, color: '#22D3EE' },
-      { name: 'C#', level: 87, color: '#38BDF8' },
-      { name: 'JavaScript', level: 90, color: '#60A5FA' },
-      { name: 'TypeScript', level: 82, color: '#2DD4BF' },
-      { name: 'Java', level: 82, color: '#0EA5E9' },
-      { name: 'SQL', level: 89, color: '#3B82F6' },
-      { name: 'Dart', level: 84, color: '#06B6D4' },
-      { name: 'Git', level: 88, color: '#818CF8' },
-    ],
-
-    // Backend & APIs
-    [
-      { name: 'ASP.NET Core', level: 88, color: '#22D3EE' },
-      { name: 'Node.js', level: 89, color: '#38BDF8' },
-      { name: 'Express.js', level: 87, color: '#60A5FA' },
-      { name: 'Entity Framework', level: 85, color: '#2DD4BF' },
-      { name: 'REST APIs', level: 90, color: '#0EA5E9' },
-      { name: 'WebSockets', level: 84, color: '#3B82F6' },
-      { name: 'Microservices', level: 78, color: '#06B6D4' },
-      { name: 'RBAC & Auth', level: 85, color: '#818CF8' },
-    ],
-
-    // Data Engineering
-    [
-      { name: 'Apache Kafka', level: 82, color: '#22D3EE' },
-      { name: 'Apache Airflow', level: 80, color: '#38BDF8' },
-      { name: 'Delta Lake', level: 78, color: '#60A5FA' },
-      { name: 'ETL Pipelines', level: 84, color: '#2DD4BF' },
-      { name: 'Power BI', level: 80, color: '#0EA5E9' },
-      { name: 'Data Modelling', level: 87, color: '#3B82F6' },
-      { name: 'JSON Schema', level: 85, color: '#06B6D4' },
-      { name: 'Query Optimization', level: 86, color: '#818CF8' },
-    ],
-
-    // Databases & Frontend
-    [
-      { name: 'SQL Server', level: 88, color: '#22D3EE' },
-      { name: 'MySQL', level: 87, color: '#38BDF8' },
-      { name: 'PostgreSQL', level: 79, color: '#60A5FA' },
-      { name: 'Angular', level: 85, color: '#2DD4BF' },
-      { name: 'React', level: 84, color: '#0EA5E9' },
-      { name: 'Flutter', level: 85, color: '#3B82F6' },
-      { name: 'Tailwind CSS', level: 86, color: '#06B6D4' },
-      { name: 'Bootstrap', level: 85, color: '#818CF8' },
-    ],
-
-    // DevOps, QA & Tooling
-    [
-      { name: 'CI/CD Pipelines', level: 88, color: '#22D3EE' },
-      { name: 'Docker', level: 82, color: '#38BDF8' },
-      { name: 'GitHub Actions', level: 85, color: '#60A5FA' },
-      { name: 'Azure', level: 75, color: '#2DD4BF' },
-      { name: 'Selenium', level: 80, color: '#0EA5E9' },
-      { name: 'PyTest & NUnit', level: 82, color: '#3B82F6' },
-      { name: 'Postman', level: 88, color: '#06B6D4' },
-      { name: 'Jira & Agile', level: 86, color: '#818CF8' },
-    ],
-  ]
-
-  const categoryIcons: LucideIcon[] = [Brain, Code2, Server, Layers, Database, Wrench]
+  const categoryIcons: LucideIcon[] = [Brain, Code2, Server, Layers, Database, Wrench, ShieldCheck]
 
   const categoryNames = t.skills.categories
 
@@ -160,10 +99,13 @@ const Skills = () => {
           className="relative overflow-hidden bg-ink-900/70 backdrop-blur-sm rounded-3xl p-6 sm:p-8 lg:p-12 border border-cyan-500/20 shadow-xl transform hover:shadow-2xl transition-all duration-300"
           style={animationVariants.scaleIn(headerVisible, 600)}
         >
-          <div 
+          <div
             ref={skillsRef}
             className="flex transition-transform duration-1000 ease-out"
-            style={{ transform: `translateX(-${currentSet * 100}%)` }}
+            // A flex row in RTL starts at the right edge, so the carousel has to
+            // slide the other way. Without the sign flip every Arabic category
+            // after the first lands outside the panel and the grid looks empty.
+            style={{ transform: `translateX(${(isRTL ? 1 : -1) * currentSet * 100}%)` }}
           >
             {skillSets.map((skillSet, setIndex) => (
               <div key={setIndex} className="w-full flex-shrink-0 px-4 sm:px-6">

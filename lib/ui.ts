@@ -109,8 +109,8 @@ export const ui = {
         },
         {
           icon: '🧠',
-          title: 'Web & AI engineering in the public sector',
-          desc: 'At the Royal Commission for Jubail and Yanbu I build web applications and the AI features inside them, and engineer and maintain security systems — work where reliability and security review are requirements, not extras.',
+          title: 'Engineering on an air-gapped network',
+          desc: 'At the Royal Commission for Jubail and Yanbu I build web applications, the AI features inside them, and the security systems around them — with no internet access, self-hosted Git, and models running on-premise. No public package, no hosted API, no shortcut.',
         },
       ],
       aiIntro:
@@ -291,6 +291,7 @@ export const ui = {
         'Data Engineering',
         'Databases & Frontend',
         'DevOps, QA & Tooling',
+        'Secure & Offline Delivery',
       ],
     },
 
@@ -479,8 +480,8 @@ export const ui = {
         },
         {
           icon: '🧠',
-          title: 'هندسة الويب والذكاء الاصطناعي في القطاع الحكومي',
-          desc: 'في الهيئة الملكية للجبيل وينبع أبني تطبيقات الويب والميزات الذكية داخلها، وأطوّر وأصون أنظمة أمنية — عمل تُعدّ فيه الموثوقية والمراجعة الأمنية متطلباً لا إضافة.',
+          title: 'الهندسة على شبكة معزولة',
+          desc: 'في الهيئة الملكية للجبيل وينبع أبني تطبيقات الويب والميزات الذكية داخلها والأنظمة الأمنية حولها — بلا اتصال بالإنترنت، بـ Git مُستضاف داخلياً، ونماذج تعمل محلياً. لا حزمة عامة، ولا واجهة سحابية، ولا طريق مختصر.',
         },
       ],
       aiIntro:
@@ -661,6 +662,7 @@ export const ui = {
         'هندسة البيانات',
         'قواعد البيانات والواجهات',
         'DevOps والجودة والأدوات',
+        'التسليم الآمن والمعزول',
       ],
     },
 
