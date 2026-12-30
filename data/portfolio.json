@@ -10,7 +10,7 @@
     "linkedin": "https://www.linkedin.com/in/abdulazizallaqs",
     "github": "https://github.com/abdulazizallaqs",
     "whatsapp": "https://wa.me/966557879934",
-    "location": "Riyadh, Saudi Arabia",
+    "location": "Jubail, Saudi Arabia",
     "nameArabic": "عبدالعزيز العقص"
   },
   "about": {
@@ -185,7 +185,7 @@
       "title": "Software Engineer — Web & AI Development",
       "company": "Royal Commission for Jubail and Yanbu",
       "duration": "Oct 2026 — Present",
-      "location": "Saudi Arabia",
+      "location": "Jubail, Saudi Arabia",
       "type": "Full-Time",
       "description": "Building web applications and AI-driven features for a national industrial authority, and engineering and maintaining the security systems it depends on — all on an air-gapped network, with self-hosted Git and on-premise AI rather than cloud services.",
       "achievements": [

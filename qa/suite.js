@@ -179,6 +179,18 @@ const NO_SMOOTH = 'html{scroll-behavior:auto !important}'
     ok('About names the current employer', /Royal Commission/i.test(about))
     ok('About no longer says he is "now" at Kafaat', !/now[^.]{0,40}Kafaat/i.test(about))
     ok('About mentions the air-gapped network', /air-gapped/i.test(about))
+
+    const contact = await p.$eval('#contact', (n) => n.innerText)
+    ok('Contact says he is based in Jubail', /Jubail/.test(contact) && !/based in Riyadh/.test(contact))
+    const loc = await p.evaluate(() => {
+      const h3 = [...document.querySelectorAll('#contact h3')].find((n) => /Get in Touch/i.test(n.textContent))
+      const rows = [...h3.parentElement.querySelectorAll('a')]
+      return rows[2]?.querySelector('p:last-child')?.textContent?.trim()
+    })
+    ok('the Location card shows Jubail', /Jubail/.test(loc || ''), loc)
+
+    const exp = await p.$eval('#experience', (n) => n.innerText)
+    ok('the COOP keeps its real city', /Riyadh/.test(exp), 'Clear Vision was in Riyadh')
     await p.close()
   }
 
@@ -203,6 +215,7 @@ const NO_SMOOTH = 'html{scroll-behavior:auto !important}'
         alts: [...document.querySelectorAll('link[rel="alternate"]')].map((l) => `${l.hreflang}:${l.href}`),
         types: graph.map((n) => n['@type']),
         worksFor: graph.find((n) => n['@type'] === 'Person')?.worksFor?.name,
+        locality: graph.find((n) => n['@type'] === 'Person')?.address?.addressLocality,
       }
     })
     ok(`${path}: serves 200`, res.status() === 200, String(res.status()))
@@ -219,6 +232,10 @@ const NO_SMOOTH = 'html{scroll-behavior:auto !important}'
       seo.types.join(','))
     ok(`${path}: structured data names the current employer`,
       /Royal Commission|الهيئة الملكية/.test(seo.worksFor || ''), seo.worksFor)
+    ok(`${path}: structured data places him in Jubail`,
+      /Jubail|الجبيل/.test(seo.locality || ''), seo.locality)
+    ok(`${path}: the description says Jubail, not Riyadh`,
+      /Jubail|الجبيل/.test(seo.desc) && !/Riyadh|الرياض/.test(seo.desc))
     await p.close()
   }
 

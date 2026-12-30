@@ -154,7 +154,7 @@ export const ui = {
           icon: '🚀',
           title: 'Availability',
           subtitle: 'Roles & project work',
-          detail: 'Riyadh-based • open to relocation',
+          detail: 'Jubail-based • open to relocation',
         },
         {
           icon: '🧠',
@@ -330,7 +330,7 @@ export const ui = {
 
     contact: {
       heading: "Let's Build Something Intelligent",
-      lede: 'Open to building products and to software & AI engineering roles, based in Riyadh. Tell me what you want to build.',
+      lede: 'Open to building products and to software & AI engineering roles, based in Jubail. Tell me what you want to build.',
       getInTouch: 'Get in Touch',
       connect: 'Connect With Me',
       quickTitle: 'Quick Response',
@@ -525,7 +525,7 @@ export const ui = {
           icon: '🚀',
           title: 'التوفّر',
           subtitle: 'وظائف ومشاريع',
-          detail: 'مقيم في الرياض • مستعد للانتقال',
+          detail: 'مقيم في الجبيل • مستعد للانتقال',
         },
         {
           icon: '🧠',
@@ -701,7 +701,7 @@ export const ui = {
 
     contact: {
       heading: 'لنبنِ شيئاً ذكياً',
-      lede: 'مستعد لبناء المنتجات وللانضمام إلى فرق هندسة البرمجيات والذكاء الاصطناعي، من الرياض. أخبرني بما تريد بناءه.',
+      lede: 'مستعد لبناء المنتجات وللانضمام إلى فرق هندسة البرمجيات والذكاء الاصطناعي، من الجبيل. أخبرني بما تريد بناءه.',
       getInTouch: 'تواصل معي',
       connect: 'تابعني',
       quickTitle: 'سرعة الرد',

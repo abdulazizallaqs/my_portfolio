@@ -25,6 +25,8 @@ const KEYWORDS: Record<Lang, string[]> = {
     'custom software development',
     'hire a software engineer',
     'freelance full stack developer',
+    'web app developer Jubail',
+    'software developer Eastern Province',
     'web app developer Riyadh',
     'software developer Saudi Arabia',
     'AI developer for hire',
@@ -47,6 +49,8 @@ const KEYWORDS: Record<Lang, string[]> = {
     'Google Gemini',
     'OpenAI API',
     'Abdulaziz Alaqs',
+    'Jubail',
+    'Eastern Province',
     'Riyadh',
     'Saudi Arabia',
   ],
@@ -58,6 +62,8 @@ const KEYWORDS: Record<Lang, string[]> = {
     'مبرمج تطبيقات ويب',
     'برمجة موقع إلكتروني',
     'تصميم وبرمجة تطبيقات',
+    'مطور ويب الجبيل',
+    'مبرمج المنطقة الشرقية',
     'مطور ويب الرياض',
     'مبرمج مستقل السعودية',
     'مبرمج ذكاء اصطناعي',
@@ -66,6 +72,8 @@ const KEYWORDS: Record<Lang, string[]> = {
     'مبرمج ASP.NET Core',
     'مطور Flutter',
     'مهندس بيانات',
+    'الجبيل',
+    'المنطقة الشرقية',
     'الرياض',
     'السعودية',
     'Abdulaziz Alaqs',
@@ -84,9 +92,9 @@ const TITLES: Record<Lang, string> = {
 
 const DESCRIPTIONS: Record<Lang, string> = {
   en:
-    'Need a web app, an internal system or an AI feature built? Abdulaziz Alaqs is a Software & AI Engineer in Riyadh who designs, builds and ships whole products alone — architecture, backend, database, AI layer and interface. Four systems live on the web right now.',
+    'Need a web app, an internal system or an AI feature built? Abdulaziz Alaqs is a Software & AI Engineer in Jubail who designs, builds and ships whole products alone — architecture, backend, database, AI layer and interface. Four systems live on the web right now.',
   ar:
-    'تحتاج موقعاً أو نظاماً إدارياً أو ميزة ذكاء اصطناعي داخل منتجك؟ عبدالعزيز العقص مهندس برمجيات وذكاء اصطناعي في الرياض، يصمّم ويبني ويُطلق المنتج كاملاً بمفرده — المعمارية وقاعدة البيانات والواجهة الخلفية وطبقة الذكاء والواجهة فوقها. أربعة أنظمة تعمل الآن على الإنترنت، افتحها وجرّبها.',
+    'تحتاج موقعاً أو نظاماً إدارياً أو ميزة ذكاء اصطناعي داخل منتجك؟ عبدالعزيز العقص مهندس برمجيات وذكاء اصطناعي في الجبيل، يصمّم ويبني ويُطلق المنتج كاملاً بمفرده — المعمارية وقاعدة البيانات والواجهة الخلفية وطبقة الذكاء والواجهة فوقها. أربعة أنظمة تعمل الآن على الإنترنت، افتحها وجرّبها.',
 }
 
 /** hreflang: tells Google these are the same page in two languages. */
@@ -181,7 +189,8 @@ export function buildJsonLd(lang: Lang) {
     image: `${SITE_URL}/profile.jpg`,
     address: {
       '@type': 'PostalAddress',
-      addressLocality: lang === 'ar' ? 'الرياض' : 'Riyadh',
+      addressLocality: lang === 'ar' ? 'الجبيل' : 'Jubail',
+      addressRegion: lang === 'ar' ? 'المنطقة الشرقية' : 'Eastern Province',
       addressCountry: 'SA',
     },
     sameAs: [personal.github, personal.linkedin].filter(Boolean),
