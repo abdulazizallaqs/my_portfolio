@@ -138,37 +138,30 @@ const NO_SMOOTH = 'html{scroll-behavior:auto !important}'
 
     // Present in the DOM is not the same as on screen: an RTL carousel can slide
     // the active panel clean out of its container and still "contain" the text.
-    // The carousel also auto-advances, so rather than racing it with clicks, watch
-    // it run and assert the invariant: whichever category is active is the one
-    // actually inside the panel.
-    const broken = new Set()
-    for (let i = 0; i < 18; i++) {
-      const shot = await p.evaluate(async () => {
-        const track = document.querySelector('#skills .flex.transition-transform')
-        // The slide itself is a 1s animation; mid-flight a panel is legitimately
-        // half out of frame. Only judge the carousel once it has come to rest.
-        const before = getComputedStyle(track).transform
-        await new Promise((r) => setTimeout(r, 220))
-        if (getComputedStyle(track).transform !== before) return null
+    // Each click resets the 10s auto-advance timer, so stepping through at ~2.5s
+    // an entry keeps the carousel under the test's control and measures it at rest.
+    const offscreen = []
+    for (let i = 0; i < tabs.length; i++) {
+      await tabs[i].click().catch(() => {})
+      await p.waitForTimeout(2500)
+      const m = await p.evaluate((idx) => {
         const host = document.querySelector('#skills .overflow-hidden')
-        const panels = [...document.querySelectorAll('#skills .flex-shrink-0')]
-        const dots = [...document.querySelectorAll("#skills .justify-center.mt-10 > div")]
-        const activeDot = dots.findIndex((d) => d.className.includes('w-12'))
-        if (activeDot < 0) return null
-        const box = panels[activeDot].getBoundingClientRect()
-        const hostBox = host.getBoundingClientRect()
-        const overlap = Math.min(box.right, hostBox.right) - Math.max(box.left, hostBox.left)
+        const panel = document.querySelectorAll('#skills .flex-shrink-0')[idx]
+        const pb = panel.getBoundingClientRect()
+        const hb = host.getBoundingClientRect()
+        const overlap = (Math.min(pb.right, hb.right) - Math.max(pb.left, hb.left)) / pb.width
+        const dots = [...document.querySelectorAll('#skills .justify-center.mt-10 > div')]
         return {
-          index: activeDot,
-          label: document.querySelectorAll('#skills button')[activeDot]?.textContent?.trim(),
-          shown: overlap > box.width * 0.8,
+          active: dots.findIndex((d) => d.className.includes('w-12')),
+          pct: Math.round(overlap * 100),
+          label: document.querySelectorAll('#skills button')[idx]?.textContent?.trim(),
         }
-      })
-      if (shot && !shot.shown) broken.add(shot.label || `#${shot.index}`)
-      await p.waitForTimeout(900)
+      }, i)
+      // Only judge the panel the carousel actually settled on.
+      if (m.active === i && m.pct < 99) offscreen.push(`${m.label} (${m.pct}%)`)
     }
-    ok(`${path}: the active skills category is always the visible one`,
-      broken.size === 0, [...broken].join(' | '))
+    ok(`${path}: every skills category sits fully inside the panel`,
+      offscreen.length === 0, offscreen.join(' | '))
 
     if (path === '/ar') {
       const txt = await p.$eval('#skills', (n) => n.innerText)
@@ -348,6 +341,25 @@ const NO_SMOOTH = 'html{scroll-behavior:auto !important}'
       /self-hosted Git server/i.test(ar?.system || '') &&
       /package mirrors/i.test(ar?.system || ''))
     ok('the system prompt is sent as a plain string', typeof ar?.system === 'string')
+  }
+
+  // ============ 8. the answer reviewer, end to end ============
+  // The mock is restarted in bad mode by the runner; these assertions prove the
+  // repair reaches the browser rather than only the server log.
+  if (process.env.MOCK_BAD === '1') {
+    const body = await fetch(BASE + '/api/assistant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: [{ role: 'user', content: 'من هو؟' }], lang: 'ar' }),
+    }).then((r) => r.text())
+
+    ok('repair: the wallet word never reaches the browser', !/محفظ/.test(body), body.slice(0, 60))
+    ok('repair: it becomes grammatical Arabic, not "موقعه الرقمية"',
+      /موقعه الشخصي/.test(body) && !/موقعه الرقمية/.test(body), body.slice(0, 40))
+    ok('repair: the family name is corrected', /العقص/.test(body) && !/العقيص/.test(body))
+    ok('repair: markdown is stripped', !/\*\*/.test(body))
+    ok('repair: the rest of the answer is untouched',
+      /الهيئة الملكية للجبيل وينبع/.test(body) && /abdulazizallaqs@gmail\.com/.test(body))
   }
 
   await b.close()

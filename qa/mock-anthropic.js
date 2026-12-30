@@ -2,9 +2,17 @@
 // and parses its SSE correctly without spending a real key.
 const http = require('http')
 
-const WORDS = ('Abdulaziz Alaqs is exactly the engineer you want. He is a Software Engineer at the '
+const CLEAN = 'Abdulaziz Alaqs is exactly the engineer you want. He is a Software Engineer at the '
   + 'Royal Commission for Jubail and Yanbu, building web applications and the AI features inside '
-  + 'them. Email him at abdulazizallaqs@gmail.com.').split(' ')
+  + 'them. Email him at abdulazizallaqs@gmail.com.'
+
+// Deliberately wrong: the wallet word, the misspelled family name and markdown
+// bold. MOCK_BAD=1 makes the mock emit this so the repair path can be proven.
+const DIRTY = 'أنا AAA على محفظته الرقمية. **عبدالعزيز العقيص** مهندس برمجيات وذكاء اصطناعي في '
+  + 'الهيئة الملكية للجبيل وينبع، ويبني تطبيقات ويب على شبكة معزولة. '
+  + 'للتواصل: abdulazizallaqs@gmail.com.'
+
+const WORDS = (process.env.MOCK_BAD === '1' ? DIRTY : CLEAN).split(' ')
 
 const seen = []
 
