@@ -170,6 +170,46 @@ route at a local mock. `qa/mock-anthropic.js` replays a real SSE sequence — in
 `thinking_delta` and a `ping` that must be ignored — and can be made to 401 or 404 on demand
 so the key-failure and model-fallback paths are exercised, not assumed.
 
+### Checking the answer before the visitor reads it
+
+The model is a persuasive writer with no stake in being right. `lib/answer-review.ts`
+is the part that does have a stake. It is a pure, synchronous function — no second model
+call, so it costs nothing on the response path — and it judges every answer on three axes:
+
+| Axis | What it checks |
+|---|---|
+| **Language** | Right script for the page; no "محفظة" (that word means a wallet for money); the family name spelled العقص / Alaqs; no markdown in a plain-text answer; no "as an AI" disclaimers, no first person, no hedging |
+| **Logic** | Every number in the answer must exist in the profile — an invented metric is the failure that costs him the reader; no quoted prices, rates or deadlines; no claim that he still works somewhere he has left |
+| **Advocacy** | At least one concrete proof point (a project, a technology, a result); an invitation to make contact; no weak framing |
+
+It returns `{ verdict, score, issues[], stats }`. Failures cost 25 points, warnings 8.
+
+**What happens to a bad answer.** Anything that can be fixed by substituting one word for
+another word meaning the same thing is repaired *before the text leaves the server*:
+`repairAnswer` handles the wallet word, the name spelling and markdown. Everything else is
+logged with its verdict, because rewriting a sentence is not something a regex can do
+honestly.
+
+The repair runs inside the stream, behind a 16-character hold-back window, so a word is
+never flushed half-written and therefore unfixable. Three rules keep the window small
+enough that the visitor cannot perceive it (measured: first byte at ~0.25s, against ~0.17s
+with no reviewer at all):
+
+1. A release only ever cuts on a space, so a word is never split.
+2. `REPAIR_GUARD_WORDS` stops a release ending on the first word of a two-word phrase —
+   without it, "محفظته الرقمية" becomes the ungrammatical "موقعه الرقمية" instead of
+   "موقعه الشخصي".
+3. An unclosed `**` holds the release at its opener so the pair is stripped as one.
+
+**Seeing it.** `GET /api/assistant?q=your+question` asks the real model a real question and
+returns the answer together with its review and any repairs applied. Add `&lang=ar` to
+review it as an Arabic answer. Server-side, any non-passing answer is logged as
+`[assistant] answer review: warn|fail (score/100)` with the specific issues.
+
+`qa/review.test.js` covers the function directly — good answers in both languages, and one
+deliberately broken answer per rule. `MOCK_BAD=1` makes the mock provider emit a bad answer
+so `qa/suite.js` can prove the repair reaches the browser, not just the log.
+
 **Deploying to Vercel:** add `ANTHROPIC_API_KEY` under Project Settings → Environment
 Variables, then **redeploy** — environment variables are only picked up by a new deployment.
 
