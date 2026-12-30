@@ -1,5 +1,13 @@
 import { NextResponse } from 'next/server'
 import portfolioData from '@/data/portfolio.json'
+import {
+  knowledgeFrom,
+  repairAnswer,
+  reviewAnswer,
+  REPAIR_WINDOW,
+  REPAIR_GUARD_WORDS,
+  type Review,
+} from '@/lib/answer-review'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -55,6 +63,13 @@ const GEMINI_MODELS = Array.from(
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
 type Lang = 'en' | 'ar'
+
+/**
+ * What the answer reviewer treats as fact. Derived from the same portfolio
+ * file the page renders and the prompt is built from, so the model, the page
+ * and the checker cannot disagree about what is true.
+ */
+const KNOWLEDGE = knowledgeFrom(portfolioData)
 
 function env(...names: string[]) {
   for (const n of names) {
@@ -418,11 +433,82 @@ async function openStream(
   return { ok: false as const, detail: lastDetail }
 }
 
-/** Unwraps the provider's SSE frames and emits plain text. */
-function toPlainText(provider: ProviderId, source: ReadableStream<Uint8Array>) {
+/**
+ * Unwraps the provider's SSE frames, repairs the text as it passes, and
+ * reviews the finished answer.
+ *
+ * Repairs run behind a hold-back window: the last `REPAIR_WINDOW` characters
+ * are kept back rather than released, so a word like "محفظته" is never flushed
+ * to the browser half-written and therefore unfixable. The window is tens of
+ * characters, so the visitor cannot perceive the delay — the stream still
+ * paints in a couple of hundred milliseconds.
+ *
+ * The review itself is a pure function with no model call, so it costs nothing
+ * on the response path. Its verdict is logged, and `onReview` lets the caller
+ * surface it (the health endpoint does).
+ */
+function toPlainText(
+  provider: ProviderId,
+  source: ReadableStream<Uint8Array>,
+  lang: Lang,
+  onReview?: (review: Review, answer: string) => void
+) {
   const decoder = new TextDecoder()
   const encoder = new TextEncoder()
   let buffer = ''
+  let pending = ''
+  let released = ''
+  const repairsApplied: string[] = []
+
+  /**
+   * Releases everything that can no longer change, repairing it on the way out.
+   *
+   * `pending` is kept RAW. Repairing it in place would let a short rule fire on
+   * a prefix before the longer, more specific rule has its full text — turning
+   * "محفظته الرقمية" into the ungrammatical "موقعه الرقمية" instead of
+   * "موقعه الشخصي". So only the part being released is repaired, and the tail
+   * waits for the words that follow it.
+   */
+  const flush = (final: boolean) => {
+    const keep = final ? 0 : REPAIR_WINDOW
+    if (pending.length <= keep) return ''
+
+    let headLen = pending.length - keep
+    if (!final) {
+      // Never split a word: a rule has to see the whole token to match it.
+      const boundary = pending.lastIndexOf(' ', headLen)
+      if (boundary <= 0) return ''
+      headLen = boundary
+
+      // An unclosed `**` means a bold span is still arriving; hold from its
+      // opener so the pair can be stripped as one.
+      const marks = pending.slice(0, headLen).split('**').length - 1
+      if (marks % 2 === 1) {
+        const opener = pending.lastIndexOf('**', headLen)
+        if (opener <= 0) return ''
+        headLen = opener
+      }
+
+      // Never end a release on the first word of a two-word repair phrase, or
+      // the one-word rule fires before the phrase is complete.
+      for (const word of REPAIR_GUARD_WORDS) {
+        const head = pending.slice(0, headLen).replace(/\s+$/, '')
+        if (head.endsWith(word)) {
+          headLen = head.length - word.length
+          break
+        }
+      }
+      if (headLen <= 0) return ''
+    }
+
+    const head = pending.slice(0, headLen)
+    pending = pending.slice(headLen)
+
+    const { text, applied } = repairAnswer(head)
+    for (const code of applied) if (!repairsApplied.includes(code)) repairsApplied.push(code)
+    released += text
+    return text
+  }
 
   return new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -446,15 +532,33 @@ function toPlainText(provider: ProviderId, source: ReadableStream<Uint8Array>) {
 
             try {
               const text = textFromFrame(provider, JSON.parse(payload))
-              if (text) controller.enqueue(encoder.encode(text))
+              if (!text) continue
+              pending += text
+              const out = flush(false)
+              if (out) controller.enqueue(encoder.encode(out))
             } catch {
               /* partial frame — the next chunk completes it */
             }
           }
         }
+
+        const tail = flush(true)
+        if (tail) controller.enqueue(encoder.encode(tail))
       } finally {
         reader.releaseLock()
         controller.close()
+
+        const review = reviewAnswer(released, { lang, knowledge: KNOWLEDGE })
+        if (review.verdict !== 'pass') {
+          console.warn(
+            `[assistant] answer review: ${review.verdict} (${review.score}/100)`,
+            review.issues.map((i) => `${i.severity}:${i.code} ${i.detail}`)
+          )
+        }
+        if (repairsApplied.length) {
+          console.info('[assistant] repaired before sending:', repairsApplied.join(', '))
+        }
+        onReview?.(review, released)
       }
     },
   })
@@ -519,7 +623,7 @@ export async function POST(request: Request) {
     )
   }
 
-  return new Response(toPlainText(provider.id, opened.body), {
+  return new Response(toPlainText(provider.id, opened.body, lang), {
     headers: {
       'Content-Type': 'text/plain; charset=utf-8',
       'Cache-Control': 'no-store, no-transform',
@@ -533,9 +637,15 @@ export async function POST(request: Request) {
 
 /**
  * Health check — open /api/assistant in a browser.
- * Says which provider is configured, whether the key works, and which model answers.
+ *
+ * `?q=...` asks a real question and reports how the answer scored, so answer
+ * quality can be inspected without opening the site. `?lang=ar` reviews it as
+ * an Arabic answer.
  */
-export async function GET() {
+export async function GET(request: Request) {
+  const url = new URL(request.url)
+  const probe = url.searchParams.get('q')
+  const probeLang: Lang = url.searchParams.get('lang') === 'ar' ? 'ar' : 'en'
   const provider = resolveProvider()
 
   if (!provider) {
@@ -560,14 +670,22 @@ export async function GET() {
         provider.id,
         model,
         provider.key,
-        [{ role: 'user', content: 'Reply with: ok' }],
-        SYSTEM_PROMPT.en,
+        [{ role: 'user', content: probe || 'Reply with: ok' }],
+        SYSTEM_PROMPT[probe ? probeLang : 'en'],
         false
       )
 
       if (res.ok) {
         const body = await res.json().catch(() => null)
+        const answer = textFromBody(provider.id, body)
         checks.push({ model, ok: true })
+
+        // Run the real pipeline over the real answer: repair, then review.
+        const repaired = repairAnswer(answer)
+        const review = probe
+          ? reviewAnswer(repaired.text, { lang: probeLang, knowledge: KNOWLEDGE })
+          : undefined
+
         return NextResponse.json({
           status: 'ready',
           provider: provider.id,
@@ -575,7 +693,9 @@ export async function GET() {
           keyPreview: `${provider.key.slice(0, 6)}…${provider.key.slice(-4)}`,
           activeModel: model,
           latencyMs: Date.now() - started,
-          sample: textFromBody(provider.id, body).slice(0, 60),
+          sample: repaired.text.slice(0, probe ? 1200 : 60),
+          repairsApplied: repaired.applied,
+          review,
           checks,
         })
       }
